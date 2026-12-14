@@ -1,0 +1,8 @@
+{
+  "indexes": [
+    { "collectionGroup": "pedidos", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "clienteId", "order": "ASCENDING" }, { "fieldPath": "creado", "order": "DESCENDING" }] },
+    { "collectionGroup": "pedidos", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "estado", "order": "ASCENDING" }, { "fieldPath": "actualizado", "order": "DESCENDING" }] },
+    { "collectionGroup": "pedidos", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "conductorId", "order": "ASCENDING" }, { "fieldPath": "actualizado", "order": "DESCENDING" }] }
+  ],
+  "fieldOverrides": []
+}

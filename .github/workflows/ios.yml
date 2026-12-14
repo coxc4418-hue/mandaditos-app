@@ -1,0 +1,53 @@
+# Compila las 3 apps de iPhone (Mandaditos, Mandaditos Panel y Mandaditos Conductor) en un Mac de GitHub
+# y publica los .ipa sin firmar como artefacto (se instalan con Sideloadly/AltStore o se firman en un Mac).
+name: iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', 'admin-android/ios/**', 'conductor-android/ios/**', '**/capacitor.config.json', '.github/workflows/ios.yml']
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Dependencias
+        run: |
+          npm ci
+          ln -s ../node_modules admin-android/node_modules
+          ln -s ../node_modules conductor-android/node_modules
+      - name: Sincronizar Capacitor
+        run: |
+          npx cap sync ios
+          (cd admin-android && npx cap sync ios)
+          (cd conductor-android && npx cap sync ios)
+      - name: Compilar
+        run: |
+          set -eo pipefail
+          mkdir -p ipa
+          build() {
+            dir="$1"; nombre="$2"
+            xcodebuild -project "$dir/ios/App/App.xcodeproj" -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "build/$nombre" \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -25
+            rm -rf Payload && mkdir Payload
+            cp -R "build/$nombre/Build/Products/Release-iphoneos/App.app" Payload/
+            /usr/bin/zip -qry "ipa/$nombre.ipa" Payload
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleDisplayName' Payload/App.app/Info.plist
+          }
+          build . Mandaditos
+          build admin-android Mandaditos-Panel
+          build conductor-android Mandaditos-Conductor
+          ls -la ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mandaditos-iOS
+          path: ipa/*.ipa
+          retention-days: 90

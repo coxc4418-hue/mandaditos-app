@@ -1,0 +1,4 @@
+{
+  "projects": { "default": "mandaditos-amazonas" },
+  "targets": { "mandaditos-amazonas": { "hosting": { "web": ["mandaditos-ve"] } } }
+}

@@ -1,0 +1,173 @@
+rules_version = '2';
+// Mandaditos · reglas de seguridad (plan gratuito, sin Cloud Functions).
+// Clientes: solo ven y tocan lo suyo y solo pueden hacer las transiciones permitidas.
+// Equipo (administradores y asistentes): gestionan pedidos, chat, clientes, conductores y ajustes.
+// Conductores: su cuenta la crea el equipo; solo ven los pedidos que les asignan y avanzan su estado.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function principal() { return signedIn() && request.auth.token.email == 'admin@mandaditos.app'; }
+    function staffDoc() { return get(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isStaff() {
+      return principal() || (signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)) && staffDoc().data.get('activo', true) != false);
+    }
+    function isAdmin() { return principal() || (isStaff() && staffDoc().data.rol == 'admin'); }
+    function condDoc() { return get(/databases/$(database)/documents/conductores/$(request.auth.uid)); }
+    function isConductor() {
+      return signedIn() && exists(/databases/$(database)/documents/conductores/$(request.auth.uid))
+        && condDoc().data.get('activo', true) == true && condDoc().data.get('eliminado', false) == false;
+    }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    // Rectángulo del estado Amazonas (la app valida además con el contorno exacto del estado).
+    function enAmazonas(p) {
+      return p is map && p.lat is number && p.lng is number && p.lat >= 0.6 && p.lat <= 6.25 && p.lng >= -67.9 && p.lng <= -63.3;
+    }
+    function bloqueado() {
+      let u = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return u == null || u.data.get('bloqueado', false) == true;
+    }
+
+    // ---------- Configuración ----------
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isStaff() && (id == 'presencia' || isAdmin()
+        || (id == 'general' && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['tasaBCV', 'tasaFecha', 'tasaFuente', 'tasaCOP', 'tasaCOPFecha', 'tasaCOPFuente', 'tasaCOPAuto', 'actualizado'])));
+    }
+
+    // ---------- Equipo ----------
+    match /admins/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isStaff() && request.auth.uid == uid && changed().hasOnly(['nombre']));
+    }
+
+    // ---------- Clientes ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre', 'telefono', 'email', 'cedula', 'pedidos', 'creado'])
+        && str(request.resource.data.nombre, 80) && request.resource.data.nombre.size() >= 2
+        && str(request.resource.data.telefono, 30) && request.resource.data.telefono.size() >= 7
+        && request.resource.data.pedidos == 0
+        && !exists(/databases/$(database)/documents/conductores/$(request.auth.uid));
+      allow update: if isStaff() || (signedIn() && request.auth.uid == uid
+        && changed().hasOnly(['nombre', 'telefono', 'cedula', 'favoritos', 'pedidos', 'ultimoPedido', 'actualizado'])
+        && (!('nombre' in changed()) || (str(request.resource.data.nombre, 80) && request.resource.data.nombre.size() >= 2))
+        && (!('telefono' in changed()) || (str(request.resource.data.telefono, 30) && request.resource.data.telefono.size() >= 7))
+        && (!('favoritos' in changed()) || (request.resource.data.favoritos is list && request.resource.data.favoritos.size() <= 10))
+        && (!('pedidos' in changed()) || request.resource.data.pedidos == resource.data.get('pedidos', 0) + 1));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Conductores (cuentas creadas por el equipo) ----------
+    match /conductores/{uid} {
+      allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+      allow create: if isStaff() && str(request.resource.data.nombre, 80) && request.resource.data.nombre.size() >= 2
+        && request.resource.data.vehiculo.tipo in ['moto', 'moto_carga', 'carro', 'camioneta', 'van', 'camion', 'autobus'];
+      allow update: if isStaff()
+        || (isConductor() && request.auth.uid == uid && changed().hasOnly(['disponible', 'visto', 'pos'])
+            && request.resource.data.get('disponible', true) is bool
+            // Posición GPS para el mapa en vivo del panel
+            && (!('pos' in changed()) || (request.resource.data.pos.keys().hasOnly(['lat', 'lng', 'prec', 't'])
+                && request.resource.data.pos.lat is number && request.resource.data.pos.lng is number
+                && math.abs(request.resource.data.pos.lat) <= 90 && math.abs(request.resource.data.pos.lng) <= 180)));
+      allow delete: if isAdmin();
+      // Fotos de cédula, licencia, carnet de circulación y seguro.
+      match /privado/{d} {
+        allow read: if isStaff() || (signedIn() && request.auth.uid == uid);
+        allow write: if isStaff();
+      }
+    }
+    // Cédula -> correo de acceso del conductor (para entrar con la cédula). Solo lectura puntual.
+    match /accesos/{ced} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isStaff();
+    }
+
+    // ---------- Pedidos ----------
+    match /pedidos/{pid} {
+      function esDueno() { return signedIn() && resource.data.clienteId == request.auth.uid; }
+      function d() { return request.resource.data; }
+      function hist1() { return d().historial is list && d().historial.size() == resource.data.historial.size() + 1; }
+      function contador() {
+        // El cliente solo suma 1 a los no leídos del equipo y solo pone en 0 los suyos.
+        return (!('noLeidoAdmin' in changed()) || d().noLeidoAdmin == resource.data.get('noLeidoAdmin', 0) + 1)
+          && (!('noLeidoCliente' in changed()) || d().noLeidoCliente == 0);
+      }
+
+      function esConductor() { return isConductor() && resource.data.get('conductorId', null) == request.auth.uid; }
+      // Para completar, el conductor debe estar en la entrega (o en la recogida si no hay entrega): ~300 m.
+      function meta() { return resource.data.get('destino', null) != null ? resource.data.destino : resource.data.origen; }
+      function llego() {
+        return d().finPos is map && d().finPos.lat is number && d().finPos.lng is number
+          && math.abs(d().finPos.lat - meta().lat) <= 0.003 && math.abs(d().finPos.lng - meta().lng) <= 0.003;
+      }
+      allow read: if isStaff() || (signedIn() && resource.data.clienteId == request.auth.uid) || esConductor();
+
+      allow create: if signedIn() && !bloqueado()
+        && d().clienteId == request.auth.uid
+        && d().estado == 'nuevo'
+        && d().servicio in ['delivery', 'encomienda', 'mandado', 'carga', 'viaje', 'especial']
+        && d().vehiculo in ['moto', 'moto_carga', 'carro', 'camioneta', 'van', 'camion', 'autobus']
+        && enAmazonas(d().origen)
+        && (d().get('destino', null) == null || enAmazonas(d().destino))
+        && str(d().detalles, 2000)
+        && d().get('moneda', 'usd') in ['usd', 'cop', 'ves']
+        && !('cotizacion' in d()) && !('asignado' in d()) && !('atendidoPor' in d()) && !('calificacion' in d())
+        && d().historial is list && d().historial.size() == 1;
+
+      // Conductor asignado: asignado -> en_camino -> en_curso -> completado (nada más).
+      allow update: if esConductor() && hist1()
+        && ((resource.data.estado == 'asignado' && d().estado == 'en_camino')
+          || (resource.data.estado == 'en_camino' && d().estado == 'en_curso')
+          || (resource.data.estado == 'en_curso' && d().estado == 'completado' && llego()))
+        && changed().hasOnly(['estado', 'historial', 'actualizado', 'noLeidoCliente', 'noLeidoAdmin', 'ultimo', 'completado', 'finPos'])
+        && d().noLeidoCliente == resource.data.get('noLeidoCliente', 0) + 1
+        && d().noLeidoAdmin == resource.data.get('noLeidoAdmin', 0) + 1;
+
+      allow update: if isStaff() || (esDueno() && contador() && (
+        // Leer / escribir en el chat
+        changed().hasOnly(['noLeidoAdmin', 'noLeidoCliente', 'ultimo', 'actualizado'])
+        // Aceptar la cotización
+        || (resource.data.estado == 'cotizado' && d().estado == 'confirmado' && hist1()
+            && changed().hasOnly(['estado', 'historial', 'aceptado', 'noLeidoAdmin', 'ultimo', 'actualizado']))
+        // Cambiar la moneda / método de pago mientras el servicio no termine
+        || (resource.data.estado in ['nuevo', 'en_atencion', 'cotizado', 'confirmado', 'asignado', 'en_camino', 'en_curso']
+            && d().moneda in ['usd', 'cop', 'ves'] && str(d().pago, 40)
+            && changed().hasOnly(['moneda', 'pago', 'noLeidoAdmin', 'noLeidoCliente', 'ultimo', 'actualizado']))
+        // Pedir ajuste de la cotización
+        || (resource.data.estado == 'cotizado' && d().estado == 'en_atencion' && hist1()
+            && changed().hasOnly(['estado', 'historial', 'noLeidoAdmin', 'ultimo', 'actualizado']))
+        // Cancelar antes de que el vehículo salga
+        || (resource.data.estado in ['nuevo', 'en_atencion', 'cotizado', 'confirmado'] && d().estado == 'cancelado' && hist1()
+            && d().canceladoPor == 'cliente' && str(d().motivoCancelacion, 300)
+            && changed().hasOnly(['estado', 'historial', 'motivoCancelacion', 'canceladoPor', 'noLeidoAdmin', 'ultimo', 'actualizado']))
+        // Calificar una sola vez al terminar
+        || (resource.data.estado == 'completado' && !('calificacion' in resource.data)
+            && d().calificacion is int && d().calificacion >= 1 && d().calificacion <= 5 && str(d().comentario, 500)
+            && changed().hasOnly(['calificacion', 'comentario', 'noLeidoAdmin', 'ultimo', 'actualizado']))
+      ));
+
+      allow delete: if isAdmin();
+
+      match /mensajes/{mid} {
+        function pedido() { return getAfter(/databases/$(database)/documents/pedidos/$(pid)).data; }
+        allow read: if isStaff() || (signedIn() && get(/databases/$(database)/documents/pedidos/$(pid)).data.clienteId == request.auth.uid);
+        allow create: if (isStaff() && request.resource.data.de in ['equipo', 'sistema'])
+          || (isConductor() && pedido().get('conductorId', null) == request.auth.uid
+              && request.resource.data.de == 'sistema' && request.resource.data.tipo == 'estado'
+              && request.resource.data.uid == request.auth.uid && str(request.resource.data.texto, 300))
+          || (signedIn() && pedido().clienteId == request.auth.uid
+              && request.resource.data.de == 'cliente' && request.resource.data.uid == request.auth.uid
+              && request.resource.data.tipo in ['texto', 'pago', 'ubicacion', 'evento']
+              && str(request.resource.data.texto, 2000)
+              && (!('img' in request.resource.data) || str(request.resource.data.img, 700000)));
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+  }
+}

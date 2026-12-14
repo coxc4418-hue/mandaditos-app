@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Sora Variable', 'Inter Variable', sans-serif;
+  --color-gold-300: #ffc685;
+  --color-gold-400: #ffa53a;
+  --color-gold-500: #ff8a00;
+  --color-gold-600: #f26b00;
+  --color-night-950: #040b1f;
+  --color-night-900: #071430;
+  --color-night-800: #0f2350;
+  --color-night-600: #24439a;
+  --color-wa: #25d366;
+}
+
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #040b1f; color: #f2f5fc; font-family: var(--font-sans); overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+::selection { background: #ff8a00; color: #fff; }
+
+/* Texto con degradado en movimiento */
+.brillo {
+  background: linear-gradient(100deg, #ffc685 0%, #ff8a00 25%, #fff 45%, #ff8a00 65%, #ffa53a 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: brillo 5s linear infinite;
+}
+@keyframes brillo { to { background-position: -250% 0; } }
+
+/* Auroras del fondo */
+.aurora { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .3; mix-blend-mode: screen; animation: flotar 14s ease-in-out infinite alternate; }
+@keyframes flotar {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(8%, -6%, 0) scale(1.15); }
+  100% { transform: translate3d(-6%, 8%, 0) scale(.95); }
+}
+
+@media (min-width: 768px) { .aurora { opacity: .55; filter: blur(80px); } }
+
+/* Grano de película sobre todo */
+.grano::after {
+  content: ''; position: fixed; inset: -50%; pointer-events: none; z-index: 60; opacity: .06;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grano 1s steps(6) infinite;
+}
+@keyframes grano { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-3%,2%); } 40% { transform: translate(2%,-3%); } 60% { transform: translate(-2%,-2%); } 80% { transform: translate(3%,3%); } }
+
+/* Cuadrícula en perspectiva */
+.rejilla {
+  background-image: linear-gradient(rgba(255,138,0,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(255,138,0,.16) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
+  animation: rejilla 3s linear infinite;
+}
+@keyframes rejilla { to { background-position: 0 56px; } }
+
+/* Cinta infinita */
+.cinta { animation: cinta 26s linear infinite; }
+.cinta-rev { animation: cinta 30s linear infinite reverse; }
+@keyframes cinta { to { transform: translateX(-50%); } }
+
+/* Líneas de velocidad detrás de la moto */
+.velocidad { animation: velocidad .7s linear infinite; }
+@keyframes velocidad { from { transform: translateX(40%); opacity: 0; } 30% { opacity: 1; } to { transform: translateX(-120%); opacity: 0; } }
+.rebote { animation: rebote .45s ease-in-out infinite alternate; }
+@keyframes rebote { to { transform: translateY(-3px) rotate(-.6deg); } }
+
+/* Monedas 3D */
+.moneda { transform-style: preserve-3d; animation: girar 6s cubic-bezier(.6,0,.4,1) infinite; }
+@keyframes girar { 0%, 20% { transform: rotateY(0); } 50%, 70% { transform: rotateY(180deg); } 100% { transform: rotateY(360deg); } }
+.cara { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 9999px; display: grid; place-items: center; }
+
+/* Pulso del botón de WhatsApp */
+.pulso { animation: halo 2s ease-out infinite; }
+@keyframes halo { 0% { box-shadow: 0 0 0 0 rgba(37,211,102,.65), 0 12px 40px -8px rgba(37,211,102,.7); } 70%, 100% { box-shadow: 0 0 0 18px rgba(37,211,102,0), 0 12px 40px -8px rgba(37,211,102,.7); } }
+
+/* Borde brillante que gira */
+.borde-vivo { position: relative; isolation: isolate; }
+.borde-vivo::before {
+  content: ''; position: absolute; inset: -2px; border-radius: inherit; z-index: -1;
+  background: conic-gradient(from var(--ang, 0deg), transparent 0 60%, #ff8a00, #ffc685, transparent 85%);
+  animation: ang 4s linear infinite;
+}
+@property --ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+@keyframes ang { to { --ang: 360deg; } }
+
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+}
