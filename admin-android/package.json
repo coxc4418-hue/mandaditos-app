@@ -1,0 +1,17 @@
+{
+  "name": "mandaditos-admin-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Panel del equipo de Mandaditos para Android (usa los node_modules del proyecto principal)",
+  "dependencies": {
+    "@capacitor/android": "^8.5.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.5.2",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "@capacitor/ios": "^8.5.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.5.2"
+  }
+}

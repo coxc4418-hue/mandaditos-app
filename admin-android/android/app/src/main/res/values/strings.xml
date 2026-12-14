@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Mandaditos Panel</string>
+    <string name="title_activity_main">Mandaditos Panel</string>
+    <string name="package_name">com.mandaditos.admin</string>
+    <string name="custom_url_scheme">com.mandaditos.admin</string>
+</resources>
