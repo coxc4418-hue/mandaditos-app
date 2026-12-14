@@ -1,0 +1,47 @@
+{
+  "appId": "com.mandaditos.conductor",
+  "appName": "Mandaditos Conductor",
+  "webDir": "android-shell",
+  "server": {
+    "url": "https://mandaditos-ve.web.app/conductor",
+    "androidScheme": "https",
+    "errorPath": "index.html",
+    "allowNavigation": [
+      "mandaditos-ve.web.app",
+      "mandaditos-as.web.app",
+      "mandaditos-as.firebaseapp.com",
+      "*.googleapis.com",
+      "tiles.openfreemap.org",
+      "*.openstreetmap.org",
+      "photon.komoot.io",
+      "nominatim.openstreetmap.org",
+      "router.project-osrm.org",
+      "ve.dolarapi.com"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#071430",
+    "appendUserAgent": "MandaditosApp MandaditosConductor"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "backgroundColor": "#071430",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_INSIDE",
+      "iosSpinnerStyle": "small"
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#071430",
+      "overlaysWebView": false
+    }
+  },
+  "ios": {
+    "backgroundColor": "#071430",
+    "appendUserAgent": "MandaditosApp MandaditosConductor",
+    "contentInset": "never",
+    "scrollEnabled": true,
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
